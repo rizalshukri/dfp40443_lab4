@@ -1,45 +1,49 @@
 
 <?php
-require_once 'security.php';
+require_once __DIR__ . '/security.php';
 
 $errors = [];
-$success = '';
+$success = false;
 
 $name = '';
 $email = '';
 $rating = '';
 $captcha = '';
 
+$captchaQuestion = newCaptcha();
+
+// Process form
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    // Get form input
-    $name = trim((string) filter_input(INPUT_POST, 'name'));
-    $email = trim((string) filter_input(INPUT_POST, 'email'));
-    $rating = trim((string) filter_input(INPUT_POST, 'rating'));
-    $captcha = trim((string) filter_input(INPUT_POST, 'captcha'));
-    $token = (string) filter_input(INPUT_POST, 'csrfToken');
+    $name = trim((string) ($_POST['name'] ?? ''));
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $rating = trim((string) ($_POST['rating'] ?? ''));
+    $captcha = trim((string) ($_POST['captcha'] ?? ''));
 
     // Check CSRF token
-    if (!isValidToken($token)) {
+    if (!isValidToken($_POST['token'] ?? '')) {
         http_response_code(403);
         exit('Permintaan tidak sah.');
     }
 
     // Validate name
-    if ($name === '') {
-        $errors[] = 'Nama diperlukan.';
+    if ($name === '' || strlen($name) > 50) {
+        $errors[] = 'Isi nama (tidak melebihi 50 aksara).';
     }
 
-    // Validate email
+    // Validate email using PHP
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Sila masukkan alamat e-mel yang sah.';
+        $errors[] = 'Masukkan alamat email yang sah.';
     }
 
-    // Validate rating
-    if (!filter_var($rating, FILTER_VALIDATE_INT, [
-        'options' => ['min_range' => 1, 'max_range' => 5]
-    ])) {
-        $errors[] = 'Rating mestilah antara 1 hingga 5.';
+    // Validate rating using PHP
+    if (
+        $rating === '' ||
+        filter_var($rating, FILTER_VALIDATE_INT) === false ||
+        (int)$rating < 1 ||
+        (int)$rating > 5
+    ) {
+        $errors[] = 'Beri penilaian dari 1 hingga 5.';
     }
 
     // Validate CAPTCHA
@@ -47,72 +51,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Jawapan CAPTCHA salah.';
     }
 
-    // Show result
+    // Success
     if (empty($errors)) {
-        $success = 'Terima kasih! Maklum balas anda berjaya dihantar.';
-        $name = '';
-        $email = '';
-        $rating = '';
+        $success = true;
     }
-}
 
-// Generate new CAPTCHA question
-$captchaQuestion = newCaptcha();
+    // Generate new CAPTCHA
+    $captchaQuestion = newCaptcha();
+}
 ?>
 
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <title>Feedback Form</title>
 </head>
 <body>
 
-<h2>Borang Maklum Balas</h2>
+    <h2>Feedback Form</h2>
 
-<?php if (!empty($errors)): ?>
-    <div style="color: red;">
-        <?php foreach ($errors as $error): ?>
-            <p><?= escape($error) ?></p>
-        <?php endforeach; ?>
-    </div>
-<?php endif; ?>
+    <?php if ($success): ?>
 
-<?php if ($success !== ''): ?>
-    <p style="color: green;"><?= escape($success) ?></p>
-<?php endif; ?>
+        <h3>Feedback Submitted Successfully!</h3>
 
-<form method="POST" action="feedback.php">
+        <p>
+            Terima kasih,
+            <?= escape($name) ?>.
+        </p>
 
-    <input type="hidden" name="csrfToken"
-           value="<?= escape(csrfToken()) ?>">
+        <p>
+            Email: <?= escape($email) ?>
+        </p>
 
-    <p>
-        Nama:
-        <input type="text" name="name"
-               value="<?= escape($name) ?>">
-    </p>
+        <p>
+            Penilaian anda: <?= escape($rating) ?>
+        </p>
 
-    <p>
-        E-mel:
-        <input type="email" name="email"
-               value="<?= escape($email) ?>">
-    </p>
+    <?php else: ?>
 
-    <p>
-        Rating (1-5):
-        <input type="number" name="rating"
-               value="<?= escape($rating) ?>">
-    </p>
+        <?php if (!empty($errors)): ?>
+            <div style="color: red;">
+                <ul>
+                    <?php foreach ($errors as $error): ?>
+                        <li><?= escape($error) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
 
-    <p>
-        CAPTCHA: <?= escape($captchaQuestion) ?> =
-        <input type="text" name="captcha">
-    </p>
+        <form method="POST" action="">
 
-    <button type="submit">Hantar</button>
+            <input
+                type="hidden"
+                name="token"
+                value="<?= escape(csrfToken()) ?>"
+            >
 
-</form>
+            <label>Name:</label><br>
+            <input
+                type="text"
+                name="name"
+                value="<?= escape($name) ?>"
+                required
+            >
+            <br><br>
+
+            <label>Email:</label><br>
+            <input
+                type="text"
+                name="email"
+                value="<?= escape($email) ?>"
+                required
+            >
+            <br><br>
+
+            <label>Rating (1-5):</label><br>
+            <input
+                type="text"
+                name="rating"
+                value="<?= escape($rating) ?>"
+                required
+            >
+            <br><br>
+
+            <label>CAPTCHA:</label><br>
+            <p><?= escape($captchaQuestion) ?></p>
+
+            <input
+                type="text"
+                name="captcha"
+                required
+            >
+            <br><br>
+
+            <button type="submit">Submit Feedback</button>
+
+        </form>
+
+    <?php endif; ?>
 
 </body>
 </html>
